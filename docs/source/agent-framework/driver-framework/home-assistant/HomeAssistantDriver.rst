@@ -4,7 +4,8 @@ Home Assistant Driver
 =====================
 
 The Home Assistant driver enables VOLTTRON to read any data point from any Home Assistant controlled device.
-Currently control(write access) is supported only for lights(state and brightness) and thermostats(state and temperature).
+Currently control(write access) is supported for lights(state and brightness), thermostats(state and temperature),
+switches(state), covers(state and position), fans(state and percentage), and locks(state).
 
 The following diagram shows interaction between platform driver agent and home assistant driver.
 
@@ -36,7 +37,7 @@ After cloning, generate configuration files. Each device requires one device con
 Ensure your registry_config parameter in your device configuration file, links to correct registry config name in the
 config store. For more details on how volttron platform driver agent works with volttron configuration store see,
 `Platform driver configuration <https://volttron.readthedocs.io/en/main/agent-framework/driver-framework/platform-driver/platform-driver.html#configuration-and-installation>`_
-Examples for lights and thermostats are provided below.
+Examples for all supported device types are provided below.
 
 Device configuration
 ++++++++++++++++++++
@@ -62,9 +63,8 @@ Registry Configuration
 
 Registry file can contain one single device and its attributes or a logical group of devices and its
 attributes. Each entry should include the full entity id of the device, including but not limited to home assistant provided prefix
-such as "light.",  "climate." etc. The driver uses these prefixes to convert states into integers.
-Like mentioned before, the driver can only control lights and thermostats but can get data from all devices
-controlled by home assistant
+such as "light.", "climate.", "switch.", "cover.", "fan.", "lock." etc. The driver uses these prefixes to determine
+how to handle read and write operations for each device type.
 
 Each entry in a registry file should also have a 'Entity Point' and a unique value for 'Volttron Point Name'. The 'Entity ID' maps to the device instance, the 'Entity Point' extracts the attribute or state, and 'Volttron Point Name' determines the name of that point as it appears in VOLTTRON.
 
@@ -73,9 +73,11 @@ Attributes can be located in the developer tools in the Home Assistant GUI.
 .. image:: home-assistant.png
 
 
+Example Light Registry
+**********************
+
 Below is an example file named light.example.json which has attributes of a single light instance with entity
 id 'light.example':
-
 
 .. code-block:: json
 
@@ -107,14 +109,14 @@ id 'light.example':
 
 .. note::
 
-When using a single registry file to represent a logical group of multiple physical entities, make sure the
-"Volttron Point Name" is unique within a single registry file.
+   When using a single registry file to represent a logical group of multiple physical entities, make sure the
+   "Volttron Point Name" is unique within a single registry file.
 
-For example, if a registry file contains entities with
-id  'light.instance1' and 'light.instance2' the entry for the attribute brightness for these two light instances could
-have "Volttron Point Name" as 'light1/brightness' and 'light2/brightness' respectively. This would ensure that data
-is posted to unique topic names and brightness data from light1 is not overwritten by light2 or vice-versa.
-
+   For example, if a registry file contains entities with
+   id  'light.instance1' and 'light.instance2' the entry for the attribute brightness for these two light instances could
+   have "Volttron Point Name" as 'light1/brightness' and 'light2/brightness' respectively. This would ensure that data
+   is posted to unique topic names and brightness data from light1 is not overwritten by light2 or vice-versa.
+   
 Example Thermostat Registry
 ***************************
 
@@ -158,7 +160,114 @@ For thermostats, the state is converted into numbers as follows: "0: Off, 2: hea
        }
    ]
 
+Example Switch Registry
+***********************
 
+Switches support on/off control. The state is represented as an integer: 1 for on, 0 for off.
+
+.. code-block:: json
+
+   [
+       {
+           "Entity ID": "switch.my_switch",
+           "Entity Point": "state",
+           "Volttron Point Name": "switch_state",
+           "Units": "On / Off",
+           "Units Details": "off: 0, on: 1",
+           "Writable": true,
+           "Starting Value": 0,
+           "Type": "int",
+           "Notes": "Smart plug or outlet control"
+       }
+   ]
+
+Example Cover Registry
+**********************
+
+Covers (blinds, shades, garage doors) support open/close/stop state control and position control (0-100).
+The state accepts string values: "open", "close", or "stop". Position is an integer between 0 (fully closed)
+and 100 (fully open).
+
+.. code-block:: json
+
+   [
+       {
+           "Entity ID": "cover.living_room_blinds",
+           "Entity Point": "state",
+           "Volttron Point Name": "blinds_state",
+           "Units": "open/close/stop",
+           "Units Details": "open, close, stop",
+           "Writable": true,
+           "Starting Value": "closed",
+           "Type": "str",
+           "Notes": "State control for blinds"
+       },
+       {
+           "Entity ID": "cover.living_room_blinds",
+           "Entity Point": "position",
+           "Volttron Point Name": "blinds_position",
+           "Units": "%",
+           "Units Details": "0: fully closed, 100: fully open",
+           "Writable": true,
+           "Starting Value": 0,
+           "Type": "int",
+           "Notes": "Position control 0-100"
+       }
+   ]
+
+Example Fan Registry
+********************
+
+Fans support on/off state control and percentage speed control (0-100).
+The state is represented as an integer: 1 for on, 0 for off. Percentage controls fan speed.
+
+.. code-block:: json
+
+   [
+       {
+           "Entity ID": "fan.ceiling_fan",
+           "Entity Point": "state",
+           "Volttron Point Name": "fan_state",
+           "Units": "On / Off",
+           "Units Details": "off: 0, on: 1",
+           "Writable": true,
+           "Starting Value": 0,
+           "Type": "int",
+           "Notes": "Fan on/off control"
+       },
+       {
+           "Entity ID": "fan.ceiling_fan",
+           "Entity Point": "percentage",
+           "Volttron Point Name": "fan_speed",
+           "Units": "%",
+           "Units Details": "0-100, fan speed percentage",
+           "Writable": true,
+           "Starting Value": 0,
+           "Type": "int",
+           "Notes": "Fan speed control 0-100"
+       }
+   ]
+
+Example Lock Registry
+*********************
+
+Locks support lock/unlock control. The state is represented as an integer: 1 for locked, 0 for unlocked.
+
+.. code-block:: json
+
+   [
+       {
+           "Entity ID": "lock.front_door",
+           "Entity Point": "state",
+           "Volttron Point Name": "lock_state",
+           "Units": "locked / unlocked",
+           "Units Details": "unlocked: 0, locked: 1",
+           "Writable": true,
+           "Starting Value": 0,
+           "Type": "int",
+           "Notes": "Door lock control"
+       }
+   ]
 
 Transfer the registers files and the config files into the VOLTTRON config store using the commands below:
 
@@ -178,13 +287,55 @@ Upon completion, initiate the platform driver. Utilize the listener agent to ver
 
 Running Tests
 +++++++++++++++++++++++
-To run tests on the VOLTTRON home assistant driver you need to create a helper in your home assistant instance. This can be done by going to **Settings > Devices & services > Helpers > Create Helper > Toggle**. Name this new toggle **volttrontest**. After that run the pytest from the root of your VOLTTRON file.
+To run tests on the VOLTTRON home assistant driver you need to create the following helpers in your Home Assistant instance:
+
+1. Go to **Settings > Devices & services > Helpers > Create Helper > Toggle** and name it **volttrontest** (for input_boolean tests)
+2. Go to **Settings > Devices & services > Helpers > Create Helper > Template > Cover** and create a template cover named **test_cover_volttron**
+3. Go to **Settings > Devices & services > Helpers > Create Helper > Template > Fan** and create a template fan named **test_fan_volttron**
+4. Go to **Settings > Devices & services > Helpers > Create Helper > Template > Lock** and create a template lock named **test_lock_volttron**
+
+After setting up the helpers, fill in your Home Assistant connection details in the test file:
+
+.. code-block:: python
+
+   HOMEASSISTANT_TEST_IP = "Your Home Assistant IP"
+   ACCESS_TOKEN = "Your Home Assistant Access Token"
+   PORT = "Your Port"
+
+Then run the tests from the root of your VOLTTRON directory:
 
 .. code-block:: bash
-    pytest volttron/services/core/PlatformDriverAgent/tests/test_home_assistant.py
 
-If everything works, you will see 6 passed tests.
+   pytest services/core/PlatformDriverAgent/tests/test_home_assistant.py -v
 
+If everything works, you will see 21 passed tests.
 
+Supported Device Types
+----------------------
 
-This page was updated by Brenda for Lab 6.
+The following table summarizes all supported device types and their write-access operations:
+
++----------------+------------------+------------------------------------------+
+| Device Type    | Entity Point     | Description                              |
++================+==================+==========================================+
+| light          | state            | Turn on (1) or off (0)                   |
++----------------+------------------+------------------------------------------+
+| light          | brightness       | Set brightness level (0-255)             |
++----------------+------------------+------------------------------------------+
+| climate        | state            | Set HVAC mode (0=off, 2=heat, 3=cool,    |
+|                |                  | 4=auto)                                  |
++----------------+------------------+------------------------------------------+
+| climate        | temperature      | Set target temperature                   |
++----------------+------------------+------------------------------------------+
+| switch         | state            | Turn on (1) or off (0)                   |
++----------------+------------------+------------------------------------------+
+| cover          | state            | Open, close, or stop                     |
++----------------+------------------+------------------------------------------+
+| cover          | position         | Set position (0=closed, 100=open)        |
++----------------+------------------+------------------------------------------+
+| fan            | state            | Turn on (1) or off (0)                   |
++----------------+------------------+------------------------------------------+
+| fan            | percentage       | Set fan speed (0-100)                    |
++----------------+------------------+------------------------------------------+
+| lock           | state            | Lock (1) or unlock (0)                   |
++----------------+------------------+------------------------------------------+

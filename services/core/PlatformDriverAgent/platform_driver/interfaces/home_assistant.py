@@ -100,13 +100,12 @@ class Interface(BasicRevert, BaseInterface):
 
     def get_point(self, point_name):
         register = self.get_register_by_name(point_name)
-
         entity_data = self.get_entity_data(register.entity_id)
-        if register.point_name == "state":
+        if register.entity_point == "state":
             result = entity_data.get("state", None)
             return result
         else:
-            value = entity_data.get("attributes", {}).get(f"{register.point_name}", 0)
+            value = entity_data.get("attributes", {}).get(f"{register.entity_point}", 0)
             return value
 
     def _set_point(self, point_name, value):
@@ -211,6 +210,47 @@ class Interface(BasicRevert, BaseInterface):
                            f"Supported points: 'state' or 'position'"
                 _log.error(error_msg)
                 raise ValueError(error_msg)
+        # NEW: Changing fan values.
+        elif "fan." in register.entity_id:
+            if entity_point == "state":
+                if isinstance(register.value, int) and register.value in [0, 1]:
+                    if register.value == 1:
+                        self.set_fan(register.entity_id, "on")
+                    elif register.value == 0:
+                        self.set_fan(register.entity_id, "off")
+                else:
+                    error_msg = f"State value for {register.entity_id} should be 0 or 1"
+                    _log.error(error_msg)
+                    raise ValueError(error_msg)
+            elif entity_point == "percentage":
+                if isinstance(register.value, int) and 0 <= register.value <= 100:
+                    self.set_fan_percentage(register.entity_id, register.value)
+                else:
+                    error_msg = f"Percentage value for {register.entity_id} should be an integer between 0 and 100"
+                    _log.error(error_msg)
+                    raise ValueError(error_msg)
+            else:
+                error_msg = f"Unexpected entity_point '{entity_point}' for fan {register.entity_id}. Supported points: 'state' or 'percentage'"
+                _log.error(error_msg)
+                raise ValueError(error_msg)
+
+        # NEW: Changing lock values.
+        elif "lock." in register.entity_id:
+            if entity_point == "state":
+                if isinstance(register.value, int) and register.value in [0, 1]:
+                    if register.value == 1:
+                        self.set_lock(register.entity_id, "lock")
+                    elif register.value == 0:
+                        self.set_lock(register.entity_id, "unlock")
+                else:
+                    error_msg = f"State value for {register.entity_id} should be 0 or 1"
+                    _log.error(error_msg)
+                    raise ValueError(error_msg)
+            else:
+                error_msg = f"Unexpected entity_point '{entity_point}' for lock {register.entity_id}. Supported points: 'state'"
+                _log.error(error_msg)
+                raise ValueError(error_msg)
+
         else:
             error_msg = f"Unsupported entity_id: {register.entity_id}. " \
                         f"Currently set_point is supported only for thermostats and lights"
@@ -270,7 +310,7 @@ class Interface(BasicRevert, BaseInterface):
                         register.value = attribute
                         result[register.point_name] = attribute
                 # handling light states
-                elif "light." or "input_boolean." in entity_id: # Checks for lights or input bools since they have the same states.
+                elif "light." in entity_id or "input_boolean." in entity_id: # Checks for lights or input bools since they have the same states.
                     if entity_point == "state":
                         state = entity_data.get("state", None)
                         # Converting light states to numbers.
@@ -304,6 +344,44 @@ class Interface(BasicRevert, BaseInterface):
                             result[register.point_name] = None
                     else:
                         # Other attributes
+                        attribute = entity_data.get("attributes", {}).get(f"{entity_point}", 0)
+                        register.value = attribute
+                        result[register.point_name] = attribute
+                # Handling fans
+                elif "fan." in entity_id:
+                    if entity_point == "state":
+                        state = entity_data.get("state", None)
+                        if state == "on":
+                            register.value = 1
+                            result[register.point_name] = 1
+                        elif state == "off":
+                            register.value = 0
+                            result[register.point_name] = 0
+                    elif entity_point == "percentage":
+                        percentage = entity_data.get("attributes", {}).get("percentage", None)
+                        if percentage is not None:
+                            register.value = percentage
+                            result[register.point_name] = percentage
+                        else:
+                            _log.warning(f"Percentage not available for {entity_id}")
+                            register.value = None
+                            result[register.point_name] = None
+                    else:
+                        attribute = entity_data.get("attributes", {}).get(f"{entity_point}", 0)
+                        register.value = attribute
+                        result[register.point_name] = attribute
+
+                # Handling locks
+                elif "lock." in entity_id:
+                    if entity_point == "state":
+                        state = entity_data.get("state", None)
+                        if state == "locked":
+                            register.value = 1
+                            result[register.point_name] = 1
+                        elif state == "unlocked":
+                            register.value = 0
+                            result[register.point_name] = 0
+                    else:
                         attribute = entity_data.get("attributes", {}).get(f"{entity_point}", 0)
                         register.value = attribute
                         result[register.point_name] = attribute
@@ -556,3 +634,34 @@ class Interface(BasicRevert, BaseInterface):
         
         # Make API call using existing helper
         _post_method(url, headers, payload, f"set position of {entity_id} to {position_int}")
+
+    def set_fan(self, entity_id, state):
+        service = 'turn_on' if state == 'on' else 'turn_off'
+        url = f"http://{self.ip_address}:{self.port}/api/services/fan/{service}"
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json",
+        }
+        payload = {"entity_id": entity_id}
+        _post_method(url, headers, payload, f"set fan {entity_id} to {state}")
+
+    def set_fan_percentage(self, entity_id, percentage):
+        url = f"http://{self.ip_address}:{self.port}/api/services/fan/set_percentage"
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "entity_id": entity_id,
+            "percentage": percentage
+        }
+        _post_method(url, headers, payload, f"set fan {entity_id} percentage to {percentage}")
+
+    def set_lock(self, entity_id, action):
+        url = f"http://{self.ip_address}:{self.port}/api/services/lock/{action}"
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json",
+        }
+        payload = {"entity_id": entity_id}
+        _post_method(url, headers, payload, f"{action} {entity_id}")
